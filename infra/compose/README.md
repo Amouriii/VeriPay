@@ -1,4 +1,10 @@
-# Local Infrastructure
+# Local infrastructure
+
+Run the [payment stream and analyst console](../../README.md) from the repository root.
+The root Compose file builds the shared Python runtime from this directory and
+uses the Kafka definition here. Kafka advertises `kafka:9092` to containers.
+
+## Separate development stacks
 
 The development dependency stack is defined by
 `docker-compose.dev.yml` and includes Kafka, Redis, PostgreSQL, and WireMock.
@@ -15,8 +21,8 @@ independently:
 docker compose -f infra/compose/services.yml config --quiet
 ```
 
-The service definitions use the repository root `services/` directory as their
-build context and `infra/compose/.env` for local-only development settings.
+The service definitions use the repository root as their build context
+and an optional `infra/compose/.env` for local-only development settings.
 Starting either stack is intentionally separate from unit-test CI; production
 credentials, populated databases, and live provider integrations are not
 required for these configuration checks.

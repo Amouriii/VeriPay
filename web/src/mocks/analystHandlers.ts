@@ -29,12 +29,8 @@ const submitted = new Set<string>(FEEDBACK_HISTORY.map((h) => h.transaction_id))
 
 const health: HealthResponse = {
   status: 'ok',
-  models_loaded: ['ECOD (unsupervised)', 'XGBoost (supervised)', 'Transformer (sequence)'],
-  model_versions: {
-    ecod: 'v12',
-    xgboost: 'v38',
-    transformer: 'v5',
-  },
+  models_loaded: ['supervised', 'anomaly'],
+  model_versions: { supervised: 'xgb-demo-1', anomaly: 'iforest-demo-1' },
 };
 
 export const analystHandlers = [

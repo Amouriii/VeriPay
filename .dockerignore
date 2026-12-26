@@ -1,0 +1,10 @@
+.git
+**/.env*
+**/.venv
+**/__pycache__
+**/*.egg-info
+**/node_modules
+**/dist
+**/*.tsbuildinfo
+ml/models
+mobile

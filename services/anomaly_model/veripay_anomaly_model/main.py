@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
-from fastapi import FastAPI
+import os
+
+from fastapi import FastAPI, HTTPException
 
 from veripay_anomaly_model.config import settings
-from veripay_anomaly_model.service import AnomalyRequest, AnomalyResponse, evaluate
+from veripay_anomaly_model.service import AnomalyRequest, AnomalyResponse, evaluate, model_version
 
 
 def create_app() -> FastAPI:
@@ -14,7 +16,10 @@ def create_app() -> FastAPI:
 
     @app.get("/health")
     def health() -> dict[str, str]:
-        return {"status": "ok", "service": "veripay-anomaly_model"}
+        version = model_version()
+        if version == "unavailable" and os.getenv("REQUIRE_MODEL") == "1":
+            raise HTTPException(503, "Trained model unavailable")
+        return {"status": "ok", "service": "veripay-anomaly_model", "model_version": version}
 
     @app.post("/api/v1/score", response_model=AnomalyResponse)
     def score(request: AnomalyRequest) -> AnomalyResponse:

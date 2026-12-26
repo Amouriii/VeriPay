@@ -11,7 +11,7 @@ from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 from veripay_common.enums import DecisionAction, RiskBand, RiskTier
 
 # Bundle returned by the graph engine and forwarded to the dashboard.
@@ -41,7 +41,7 @@ class TransactionInput(BaseModel):
     cc_num: int = Field(ge=1)
     customer_id: str | None = None
     # Amount in major currency units (e.g. dollars).
-    amount: float = Field(ge=0)
+    amount: float = Field(ge=0, allow_inf_nan=False)
     merchant: str = Field(min_length=1)
     category: str = ""
     timestamp: datetime
@@ -56,6 +56,11 @@ class TransactionInput(BaseModel):
     impossible_travel: float = Field(default=0.0, ge=0, le=1)
     # Optional pre-computed model features (bypass the causal feature builder).
     model_features: dict[str, float] | None = None
+
+    @field_validator("timestamp")
+    @classmethod
+    def normalize_timestamp(cls, value: datetime) -> datetime:
+        return value.astimezone(UTC) if value.tzinfo else value.replace(tzinfo=UTC)
 
 
 class ScoreRequest(BaseModel):
@@ -110,6 +115,8 @@ class ScoreResponse(BaseModel):
     raw_fraud_probability: float = Field(ge=0, le=1)
     raw_anomaly_score: float = Field(ge=0, le=1)
     model_available: bool
+    model_versions: dict[str, str] = Field(default_factory=dict)
+    model_fallbacks: list[str] = Field(default_factory=list)
     feature_mode: str = "basic"  # basic | rich
     adjustments: list[Adjustment] = Field(default_factory=list)
     features: list[FeatureRow] = Field(default_factory=list)

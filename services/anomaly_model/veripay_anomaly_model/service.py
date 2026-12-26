@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import math
 import os
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -73,7 +74,23 @@ def _read_sidecar(model_dir: Path) -> dict[str, Any]:
     return json.loads(sidecar.read_text(encoding="utf-8"))
 
 
+def model_version() -> str:
+    return _load_model().version
+
+
 def _load_model() -> _ModelBundle:
+    # The Compose artifacts are immutable for the lifetime of the image.
+    if os.getenv("REQUIRE_MODEL") == "1":
+        return _cached_model()
+    return _read_model()
+
+
+@lru_cache(maxsize=1)
+def _cached_model() -> _ModelBundle:
+    return _read_model()
+
+
+def _read_model() -> _ModelBundle:
     """Load the Isolation Forest artifact lazily; never raise for a missing model."""
     model_dir = default_model_path()
     artifact = model_dir / "model.joblib"

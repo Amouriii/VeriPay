@@ -194,7 +194,7 @@ describe('/retrain and /health', () => {
     expect(res.status).toBe(200);
     const health = await res.json();
     expect(health.status).toBe('ok');
-    expect(health.models_loaded).toHaveLength(3);
-    expect(health.model_versions.xgboost).toBeTypeOf('string');
+    expect(health.models_loaded).toEqual(['supervised', 'anomaly']);
+    expect(health.model_versions.supervised).toBeTypeOf('string');
   });
 });

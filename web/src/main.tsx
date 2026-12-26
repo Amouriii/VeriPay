@@ -5,8 +5,8 @@ import { BrowserRouter } from 'react-router-dom';
 import { App } from './App';
 import './index.css';
 
-// Serve local mock API responses in dev mode (no backend required).
-if (import.meta.env.DEV) {
+// Static demo builds use the same fixtures as local development.
+if (!import.meta.env.VITE_ANALYST_API_BASE) {
   const { worker } = await import('./mocks/browser');
   await worker.start({ onUnhandledRequest: 'bypass' });
 }

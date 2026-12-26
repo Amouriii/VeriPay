@@ -10,8 +10,8 @@ const navigation = [
 ] as const;
 
 export function AnalystLayout({ children }: { children: ReactNode }) {
-  const { data: health } = useHealth();
-  const operational = health?.status === 'ok';
+  const { data: health, isError } = useHealth();
+  const operational = !isError && health?.status === 'ok' && health.models_loaded.length >= 2;
 
   return (
     <div className="min-h-screen bg-[#f7fbff] text-slate-900">
@@ -65,9 +65,9 @@ export function AnalystLayout({ children }: { children: ReactNode }) {
             <span
               className={`h-2 w-2 rounded-full ${operational ? 'bg-emerald-400' : 'bg-red-400'}`}
             />
-            {operational
-              ? 'All models loaded'
-              : 'Checking system health…'}
+            {!import.meta.env.VITE_ANALYST_API_BASE ? 'Demo · sample data'
+              : operational ? 'Live · both models loaded'
+              : isError || health ? 'Live scoring unavailable' : 'Checking system health…'}
           </div>
         </div>
       </aside>

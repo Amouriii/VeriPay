@@ -130,7 +130,7 @@ export function SystemPerformance() {
           </div>
 
           <div className="mt-5">
-            <TrendChart />
+            {!import.meta.env.VITE_ANALYST_API_BASE && <TrendChart />}
           </div>
         </>
       )}

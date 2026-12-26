@@ -44,7 +44,7 @@ export function FeedbackPanel({
   const mutation = useSubmitFeedback();
   const [selected, setSelected] = useState<AnalystDecision | null>(null);
   const [notes, setNotes] = useState('');
-  const [history, setHistory] = useState<FeedbackHistoryEntry[]>(FEEDBACK_HISTORY);
+  const [history, setHistory] = useState<FeedbackHistoryEntry[]>(import.meta.env.VITE_ANALYST_API_BASE ? [] : FEEDBACK_HISTORY);
 
   const submit = () => {
     if (!selected) return;

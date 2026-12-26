@@ -229,3 +229,28 @@ def test_pass_scores_not_in_alerts(fake_client: PipelineClient) -> None:
     app = _client(fake_client)
     app.post("/score", json=_payload(cc_num=7, txid="tx_pass"))
     assert app.get("/alerts").json() == []
+
+
+def test_replay_after_restart_preserves_decision_and_profile(tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv("DECISION_DB", str(tmp_path / "decisions.db"))
+    first = _client(_BlockScoreClient())
+    payload = _payload()
+    scored = first.post("/score", json=payload).json()
+    assert scored["decision"] == "BLOCK"
+    second = _client(_BlockScoreClient())
+    assert second.post("/score", json={"transaction_id": "tx_1"}).json() == scored
+    assert second.post("/score", json=payload).json() == scored
+    assert second.get("/metrics").json() == {"scored": 1, "flagged": 1}
+    assert second.get("/alerts").json()[0]["transaction_id"] == "tx_1"
+    assert second.get("/customer/1/profile").json()["long_term_baseline"]["distinct_merchants"] == 1
+
+
+def test_cors_preflight(fake_client: PipelineClient) -> None:
+    headers = {"Origin": "http://localhost:5173", "Access-Control-Request-Method": "POST"}
+    response = _client(fake_client).options("/score", headers=headers)
+    assert response.headers["access-control-allow-origin"] == headers["Origin"]
+    headers["Origin"] = "https://unlisted.example"
+    assert (
+        "access-control-allow-origin"
+        not in _client(fake_client).options("/score", headers=headers).headers
+    )

@@ -7,10 +7,14 @@ Exposes the analyst-facing surface from the architecture: ``/score``,
 
 from __future__ import annotations
 
-from fastapi import FastAPI, HTTPException
+import os
+
+from fastapi import FastAPI, HTTPException, Response
+from fastapi.middleware.cors import CORSMiddleware
 
 from veripay_analyst_api.clients import HttpPipelineClient, PipelineClient
 from veripay_analyst_api.config import settings
+from veripay_analyst_api.journal import DecisionJournal
 from veripay_analyst_api.models import (
     AlertItem,
     AnalystScoreRequest,
@@ -35,15 +39,31 @@ def create_app(
 ) -> FastAPI:
     """Build the analyst API with injectable boundaries for tests."""
     app = FastAPI(title="veripay-analyst_api", version="0.1.0")
+    origins = os.getenv("ANALYST_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173")
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=[origin.strip() for origin in origins.split(",") if origin.strip()],
+        allow_methods=["GET", "POST"],
+        allow_headers=["Content-Type"],
+    )
+    db = os.getenv("DECISION_DB")
     active = orchestrator or create_orchestrator(
         client=client or HttpPipelineClient(settings),
         store=store,
         settings=settings,
+        journal=DecisionJournal(db) if db else None,
     )
 
     @app.get("/health", response_model=HealthResponse)
-    def health() -> HealthResponse:
-        return active.health()
+    def health(response: Response) -> HealthResponse:
+        result = active.health()
+        if result.status != "ok":
+            response.status_code = 503
+        return result
+
+    @app.get("/metrics")
+    def metrics() -> dict[str, int]:
+        return active.metrics()
 
     @app.get("/alerts", response_model=list[AlertItem])
     def alerts() -> list[AlertItem]:

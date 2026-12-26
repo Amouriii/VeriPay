@@ -1,33 +1,129 @@
-# VeriPay local dev stack. Each service is wired here for local development.
-# Per-service Dockerfiles live in services/<name>/Dockerfile.
 include:
   - infra/compose/kafka.yml
-  - infra/compose/redis.yml
-  - infra/compose/postgres.yml
-  - infra/compose/services.yml
+
+# One build (analyst_api) supplies all Python processes and both trained artifacts.
+x-runtime: &runtime
+  image: ${COMPOSE_PROJECT_NAME}-pipeline:local
+  pull_policy: never
+  restart: unless-stopped
+
+x-api: &api
+  <<: *runtime
+  healthcheck:
+    test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/health', timeout=4).close()"]
+    interval: 10s
+    start_period: 40s
+    start_interval: 3s
+    timeout: 6s
+    retries: 6
 
 services:
-  # Add dev-only helpers here (e.g., seed, migrate). Service runtimes are in
-  # infra/compose/services.yml so they can be toggled together.
-  migrate:
-    image: postgres:16-alpine
-    depends_on: [postgres]
-    volumes: ["./datasets/migrations:/migrations:ro"]
+  topics:
+    image: apache/kafka:3.9.1
+    depends_on:
+      kafka: {condition: service_healthy}
+    entrypoint: ["/opt/kafka/bin/kafka-topics.sh", "--bootstrap-server", "kafka:9092", "--create", "--if-not-exists", "--topic", "payments.v1", "--partitions", "1", "--replication-factor", "1"]
+
+  supervised_model:
+    <<: *api
+    command: python -m veripay_supervised_model.main
     environment:
-      PGUSER: veripay
-      PGPASSWORD: veripay
-      PGHOST: postgres
-      PGPORT: "5432"
-    entrypoint:
-      - sh
-      - -c
-      - >-
-        until pg_isready -d veripay_customer_db; do sleep 1; done;
-        for database in veripay_bank_db veripay_fraud_ops_db veripay_merchant_db veripay_mobile_db; do
-          createdb -T template0 "$$database" 2>/dev/null || true;
-        done;
-        psql -d veripay_customer_db -f /migrations/customer/001_customer.sql;
-        psql -d veripay_bank_db -f /migrations/bank/001_bank.sql;
-        psql -d veripay_fraud_ops_db -f /migrations/fraud_ops/001_fraud_operations.sql;
-        psql -d veripay_merchant_db -f /migrations/merchant/001_merchant.sql;
-        psql -d veripay_mobile_db -f /migrations/mobile/001_mobile.sql
+      MODEL_PATH: /app/ml/models/supervised/latest
+      REQUIRE_MODEL: "1"
+  anomaly_model:
+    <<: *api
+    command: python -m veripay_anomaly_model.main
+    environment:
+      MODEL_PATH: /app/ml/models/anomaly/latest
+      REQUIRE_MODEL: "1"
+  risk_fusion:
+    <<: *api
+    command: python -m veripay_risk_fusion.main
+  decision_engine:
+    <<: *api
+    command: python -m veripay_decision_engine.main
+  investigation_agent:
+    <<: *api
+    command: python -m veripay_investigation_agent.main
+  graph_engine:
+    <<: *api
+    command: python -m veripay_graph_engine.main
+  feedback_loop:
+    <<: *api
+    command: python -m veripay_feedback_loop.main
+  model_monitor:
+    <<: *api
+    command: python -m veripay_model_monitor.main
+    environment:
+      MODEL_DIR: /app/ml/models
+      MODEL_REGISTRY: /app/ml/models/registry.json
+      BASE_DATASET: /app/datasets/synthetic/transactions_labeled.csv
+
+  analyst_api:
+    <<: *api
+    build:
+      context: .
+      dockerfile: infra/compose/Dockerfile
+    command: python -m veripay_analyst_api.main
+    ports: ["127.0.0.1:${API_PORT:-8026}:8000"]
+    volumes: [decisions:/data]
+    environment:
+      FEATURE_MODE: rich
+      DECISION_DB: /data/decisions.sqlite3
+      ANALYST_ORIGINS: ${ANALYST_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173}
+      VERIPAY_SUPERVISED_URL: http://supervised_model:8000
+      VERIPAY_ANOMALY_URL: http://anomaly_model:8000
+      VERIPAY_RISK_FUSION_URL: http://risk_fusion:8000
+      VERIPAY_DECISION_URL: http://decision_engine:8000
+      VERIPAY_INVESTIGATION_URL: http://investigation_agent:8000
+      VERIPAY_FEEDBACK_URL: http://feedback_loop:8000
+      VERIPAY_MODEL_MONITOR_URL: http://model_monitor:8000
+      VERIPAY_GRAPH_URL: http://graph_engine:8000
+    depends_on:
+      supervised_model: {condition: service_healthy}
+      anomaly_model: {condition: service_healthy}
+      risk_fusion: {condition: service_healthy}
+      decision_engine: {condition: service_healthy}
+      investigation_agent: {condition: service_healthy}
+      graph_engine: {condition: service_healthy}
+      feedback_loop: {condition: service_healthy}
+      model_monitor: {condition: service_healthy}
+
+  consumer:
+    <<: *runtime
+    command: python payments.py consume
+    depends_on:
+      topics: {condition: service_completed_successfully}
+      analyst_api: {condition: service_healthy}
+    healthcheck: &heartbeat
+      test: ["CMD", "python", "-c", "import os,time; assert time.time()-os.stat('/tmp/heartbeat').st_mtime < 60"]
+      interval: 10s
+      start_period: 30s
+      start_interval: 3s
+      retries: 3
+
+  producer:
+    <<: *runtime
+    command: python payments.py produce
+    environment:
+      PAYMENT_INTERVAL_SECONDS: ${PAYMENT_INTERVAL_SECONDS:-5}
+    depends_on:
+      consumer: {condition: service_healthy}
+    healthcheck: *heartbeat
+
+  web:
+    build:
+      context: .
+      dockerfile: web/Dockerfile
+    ports: ["127.0.0.1:${WEB_PORT:-5173}:80"]
+    depends_on:
+      analyst_api: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/live/health"]
+      interval: 10s
+      start_period: 20s
+      start_interval: 3s
+      retries: 3
+
+volumes:
+  decisions:

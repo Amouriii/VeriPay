@@ -1,0 +1,10 @@
+fastapi==0.119.1
+uvicorn==0.38.0
+pydantic==2.12.3
+confluent-kafka==2.12.0
+pandas==2.3.3
+numpy==2.3.4
+scikit-learn==1.7.2
+joblib==1.5.2
+xgboost-cpu==3.0.4 ; platform_machine == 'x86_64'
+xgboost==3.0.4 ; platform_machine == 'aarch64'

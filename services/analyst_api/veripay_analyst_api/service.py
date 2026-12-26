@@ -10,6 +10,7 @@ from __future__ import annotations
 import contextlib
 from collections.abc import Callable
 from datetime import UTC, datetime
+from threading import Lock
 from typing import Any
 
 from veripay_common.enums import DecisionAction, RiskBand, RiskTier
@@ -19,6 +20,7 @@ from veripay_analyst_api.clients import PipelineClient
 from veripay_analyst_api.config import Settings
 from veripay_analyst_api.config import settings as _default_settings
 from veripay_analyst_api.features import build_features, describe_features
+from veripay_analyst_api.journal import DecisionJournal
 from veripay_analyst_api.models import (
     Adjustment,
     AlertItem,
@@ -72,6 +74,7 @@ class AnalystOrchestrator:
         settings: Settings | None = None,
         *,
         now: datetime | None = None,
+        journal: DecisionJournal | None = None,
     ) -> None:
         self.client = client
         self.store = store or ProfileStore()
@@ -84,8 +87,20 @@ class AnalystOrchestrator:
         self._lookup_by_customer: dict[int, str] = {}
         self._alerts: list[AlertItem] = []
 
+        self._lock = Lock()
+        self._payments: dict[str, TransactionInput] = {}
+        self.journal = journal
+        if journal:
+            for payment, response in journal.history():
+                self._retain(payment, response)
+
     # ---- /score ---------------------------------------------------------
     def score(self, request: ScoreRequest) -> ScoreResponse:
+        # Serialize history-dependent scoring with the durable idempotency check.
+        with self._lock:
+            return self._score(request)
+
+    def _score(self, request: ScoreRequest) -> ScoreResponse:
         tx = request.transaction
         # Idempotent by transaction_id: re-scoring the same transaction (e.g.
         # /explain internally scores) must not duplicate the alert or the
@@ -93,7 +108,7 @@ class AnalystOrchestrator:
         if tx.transaction_id in self._scored:
             return self._scored[tx.transaction_id]
         customer = tx.cc_num
-        before = self.store.history(customer)
+        before = [t for t in self.store.history(customer) if _ts(t) < self._clock(tx)]
         history_90 = [t for t in before if (self._clock(tx) - _ts(t)).days <= 90]
         metrics = self.store.metrics(history_90)
 
@@ -122,6 +137,20 @@ class AnalystOrchestrator:
         sup_available = bool(supervised.get("model_available", True))
         anom_available = bool(anomaly.get("model_available", True))
         model_available = sup_available and anom_available
+        model_versions = {
+            name: str(payload.get("model_version", "unknown"))
+            for name, payload in (("supervised", supervised), ("anomaly", anomaly))
+            if payload.get("model_available", False)
+        }
+        model_fallbacks = [
+            name
+            for name, payload in (("supervised", supervised), ("anomaly", anomaly))
+            if bool(payload.get("fallback", False))
+            or not bool(payload.get("model_available", False))
+        ]
+
+        if self.journal and (not model_available or model_fallbacks):
+            raise RuntimeError("Durable scoring requires both trained models")
 
         labels = self.store.feedback_for_customer(customer)
         fb = adjustments.feedback_adjustment(
@@ -226,21 +255,6 @@ class AnalystOrchestrator:
         risk_level = map_risk_level(decision_tier)
         verification_action = verification_action_text(doc_decision, decision_tier)
 
-        # Register this transaction so future drift/profile calls see it.
-        self.store.add_transaction(
-            StoredTransaction(
-                transaction_id=tx.transaction_id,
-                cc_num=customer,
-                amount=tx.amount,
-                merchant=tx.merchant,
-                category=tx.category,
-                timestamp=self._clock(tx),
-                location=tx.location,
-                merchant_location=tx.merchant_location,
-                decision=doc_decision,
-            )
-        )
-
         adjustments_list = self._adjustment_summaries(fb, drift)
         resp = ScoreResponse(
             transaction_id=tx.transaction_id,
@@ -257,6 +271,8 @@ class AnalystOrchestrator:
             raw_fraud_probability=round(raw_fraud, 4),
             raw_anomaly_score=round(raw_anomaly, 4),
             model_available=model_available,
+            model_versions=model_versions,
+            model_fallbacks=model_fallbacks,
             feature_mode=feature_mode,
             adjustments=adjustments_list,
             features=feature_rows,
@@ -270,9 +286,33 @@ class AnalystOrchestrator:
             network_ego=network_ego,
             network_community=network_community,
         )
+        if self.journal:
+            self.journal.record(tx, resp)
+        self._retain(tx, resp)
         # Best-effort observe so future scores on peers see this transaction.
         with contextlib.suppress(Exception):
             self.client.graph_observe(graph_payload)
+        return resp
+
+    def _retain(self, tx: TransactionInput, resp: ScoreResponse) -> None:
+        customer = tx.cc_num
+        doc_decision = resp.decision
+        self._payments[tx.transaction_id] = tx
+        # Register this transaction so future drift/profile calls see it.
+        self.store.add_transaction(
+            StoredTransaction(
+                transaction_id=tx.transaction_id,
+                cc_num=customer,
+                amount=tx.amount,
+                merchant=tx.merchant,
+                category=tx.category,
+                timestamp=self._clock(tx),
+                location=tx.location,
+                merchant_location=tx.merchant_location,
+                decision=resp.decision,
+            )
+        )
+
         # Retain the result so the dashboard's /score|/explain lookups work.
         self._scored[tx.transaction_id] = resp
         self._lookup_by_customer[customer] = tx.transaction_id
@@ -287,12 +327,11 @@ class AnalystOrchestrator:
                     merchant=tx.merchant,
                     time=self._clock(tx).isoformat(),
                     decision=doc_decision,
-                    risk_level=risk_level,
+                    risk_level=resp.risk_level,
                     fraud_probability=resp.fraud_probability,
                     anomaly_score=resp.anomaly_score,
                 )
             )
-        return resp
 
     # ---- /explain -------------------------------------------------------
     def explain(self, request: ScoreRequest) -> ExplainResponse:
@@ -301,7 +340,7 @@ class AnalystOrchestrator:
 
         history = self.store.history(tx.cc_num)
         # Drop the transaction just scored so the explanation describes prior data.
-        prior = [h for h in history if h.transaction_id != tx.transaction_id]
+        prior = [h for h in history if _ts(h) < self._clock(tx)]
         investigation = self.client.investigate(
             {
                 "transaction_id": tx.transaction_id,
@@ -577,15 +616,24 @@ class AnalystOrchestrator:
             name
             for name in ("supervised", "anomaly")
             if upstream.get(name, {}).get("status") == "ok"
+            and upstream[name].get("model_version") != "unavailable"
         ]
         return HealthResponse(
-            status="ok",
+            status="ok" if len(models_loaded) == 2 else "degraded",
             models_loaded=models_loaded,
-            model_versions={},
+            model_versions={
+                name: str(info.get("model_version", "unknown"))
+                for name, info in upstream.items()
+                if info.get("model_version") is not None
+            },
             upstream={name: info.get("status", "unknown") for name, info in upstream.items()},
         )
 
     # ---- /alerts + lookups ---------------------------------------------
+    def metrics(self) -> dict[str, int]:
+        with self._lock:
+            return {"scored": len(self._scored), "flagged": len(self._alerts)}
+
     def alerts(self) -> list[AlertItem]:
         """Stored non-PASS scoring results, most suspicious first."""
         return sorted(
@@ -606,8 +654,10 @@ class AnalystOrchestrator:
         self, transaction_id: str | None = None, cc_num: int | None = None
     ) -> ExplainResponse:
         key = transaction_id or self._lookup_by_customer.get(cc_num or -1)
-        if key is None or key not in self._scored_explain:
+        if key is None or key not in self._payments:
             raise LookupError(str(key or ""))
+        if key not in self._scored_explain:
+            return self.explain(ScoreRequest(transaction=self._payments[key]))
         return self._scored_explain[key]
 
     # ---- helpers --------------------------------------------------------
@@ -761,8 +811,9 @@ def create_orchestrator(
     client: PipelineClient,
     store: ProfileStore | None = None,
     settings: Settings | None = None,
+    journal: DecisionJournal | None = None,
 ) -> AnalystOrchestrator:
-    return AnalystOrchestrator(client=client, store=store, settings=settings)
+    return AnalystOrchestrator(client=client, store=store, settings=settings, journal=journal)
 
 
 __all__ = ["AnalystOrchestrator", "create_orchestrator"]

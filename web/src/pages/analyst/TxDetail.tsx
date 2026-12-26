@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { useExplain, useScore } from '../../api/analyst';
-import { ALERTS } from '../../mocks/analystData';
+import { useAlerts, useExplain, useScore } from '../../api/analyst';
 import { ScoreBar, formatDate, formatMoney } from '../../components/analyst/ui';
 import { FeatureTable, AnomalyContributors, ShapValues } from './FeatureBreakdown';
 import { Timeline } from './Timeline';
@@ -17,7 +16,8 @@ export function TxDetail() {
   const { data: explain } = useExplain(txId);
   const [tab, setTab] = useState<Tab>('breakdown');
 
-  const alert = ALERTS.find((a) => a.transaction_id === txId);
+  const { data: alerts } = useAlerts();
+  const alert = alerts?.find((a) => a.transaction_id === txId);
   const currency = alert?.currency ?? 'USD';
 
   if (isLoading) {
@@ -73,9 +73,9 @@ export function TxDetail() {
         <div className="rounded-lg border border-slate-200 bg-white px-4 py-3 text-right shadow-sm">
           <p className="text-xs text-slate-500">Amount</p>
           <p className="text-xl font-semibold text-[#201b4b]">
-            {formatMoney(alert?.amount ?? 0, currency)}
+            {alert ? formatMoney(alert.amount, currency) : '—'}
           </p>
-          <p className="text-xs text-slate-500">{formatDate(alert?.time ?? '')}</p>
+          <p className="text-xs text-slate-500">{alert ? formatDate(alert.time) : '—'}</p>
         </div>
       </div>
 
@@ -162,7 +162,7 @@ export function TxDetail() {
               <div className="grid gap-6 lg:grid-cols-2">
                 <div>
                   <h3 className="mb-3 text-xs font-bold uppercase tracking-[0.16em] text-slate-500">
-                    XGBoost SHAP values
+                    Estimated feature contributions
                   </h3>
                   <ShapValues score={score} />
                 </div>
@@ -181,7 +181,7 @@ export function TxDetail() {
               </div>
               <div>
                 <h3 className="mb-3 text-xs font-bold uppercase tracking-[0.16em] text-slate-500">
-                  Full feature table (all 16 features)
+                  Features ({score.features.length})
                 </h3>
                 <FeatureTable features={score.features} />
               </div>
@@ -192,9 +192,8 @@ export function TxDetail() {
               <aside className="rounded-xl border border-slate-100 bg-slate-50 p-4 text-sm text-slate-600">
                 <h3 className="font-semibold text-[#201b4b]">Why this matters</h3>
                 <p className="mt-2">
-                  Bars grow as amounts escalate. This is the <em>sequence</em> the Transformer
-                  model learns from — many small authorizations followed by one large debit is
-                  the card-testing signature.
+                  Look for small authorizations followed by a large debit. This pattern can
+                  indicate card testing.
                 </p>
               </aside>
             </div>

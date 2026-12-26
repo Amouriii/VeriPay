@@ -28,7 +28,7 @@ services:
       context: ../..
       dockerfile: services/ingress/Dockerfile
     ports: ["8001:8000"]
-    env_file: [.env]
+    env_file: [{path: .env, required: false}]
     healthcheck: *backend-healthcheck
     depends_on:
       kafka:
@@ -40,14 +40,14 @@ services:
       context: ../..
       dockerfile: services/token_vault/Dockerfile
     ports: ["8002:8000"]
-    env_file: [.env]
+    env_file: [{path: .env, required: false}]
     healthcheck: *backend-healthcheck
   audit_store:
     build:
       context: ../..
       dockerfile: services/audit_store/Dockerfile
     ports: ["8003:8000"]
-    env_file: [.env]
+    env_file: [{path: .env, required: false}]
     healthcheck: *backend-healthcheck
     depends_on:
       postgres:
@@ -57,7 +57,7 @@ services:
       context: ../..
       dockerfile: services/feature_store/Dockerfile
     ports: ["8004:8000"]
-    env_file: [.env]
+    env_file: [{path: .env, required: false}]
     healthcheck: *backend-healthcheck
     depends_on:
       redis:
@@ -67,14 +67,14 @@ services:
       context: ../..
       dockerfile: services/rule_engine/Dockerfile
     ports: ["8005:8000"]
-    env_file: [.env]
+    env_file: [{path: .env, required: false}]
     healthcheck: *backend-healthcheck
   supervised_model:
     build:
       context: ../..
       dockerfile: services/supervised_model/Dockerfile
     ports: ["8006:8000"]
-    env_file: [.env]
+    env_file: [{path: .env, required: false}]
     healthcheck: *backend-healthcheck
     environment:
       MODEL_PATH: /ml/models/supervised/latest
@@ -84,7 +84,7 @@ services:
       context: ../..
       dockerfile: services/anomaly_model/Dockerfile
     ports: ["8007:8000"]
-    env_file: [.env]
+    env_file: [{path: .env, required: false}]
     healthcheck: *backend-healthcheck
     environment:
       MODEL_PATH: /ml/models/anomaly/latest
@@ -94,7 +94,7 @@ services:
       context: ../..
       dockerfile: services/graph_engine/Dockerfile
     ports: ["8008:8000"]
-    env_file: [.env]
+    env_file: [{path: .env, required: false}]
     healthcheck: *backend-healthcheck
     environment:
       VERIPAY_GRAPH_SEED_CSV: /datasets/synthetic/transactions_labeled.csv
@@ -106,56 +106,56 @@ services:
       context: ../..
       dockerfile: services/financial_context/Dockerfile
     ports: ["8009:8000"]
-    env_file: [.env]
+    env_file: [{path: .env, required: false}]
     healthcheck: *backend-healthcheck
   external_context:
     build:
       context: ../..
       dockerfile: services/external_context/Dockerfile
     ports: ["8010:8000"]
-    env_file: [.env]
+    env_file: [{path: .env, required: false}]
     healthcheck: *backend-healthcheck
   device_integrity:
     build:
       context: ../..
       dockerfile: services/device_integrity/Dockerfile
     ports: ["8011:8000"]
-    env_file: [.env]
+    env_file: [{path: .env, required: false}]
     healthcheck: *backend-healthcheck
   risk_fusion:
     build:
       context: ../..
       dockerfile: services/risk_fusion/Dockerfile
     ports: ["8012:8000"]
-    env_file: [.env]
+    env_file: [{path: .env, required: false}]
     healthcheck: *backend-healthcheck
   decision_engine:
     build:
       context: ../..
       dockerfile: services/decision_engine/Dockerfile
     ports: ["8013:8000"]
-    env_file: [.env]
+    env_file: [{path: .env, required: false}]
     healthcheck: *backend-healthcheck
   investigation_agent:
     build:
       context: ../..
       dockerfile: services/investigation_agent/Dockerfile
     ports: ["8014:8000"]
-    env_file: [.env]
+    env_file: [{path: .env, required: false}]
     healthcheck: *backend-healthcheck
   auth_orchestration:
     build:
       context: ../..
       dockerfile: services/auth_orchestration/Dockerfile
     ports: ["8015:8000"]
-    env_file: [.env]
+    env_file: [{path: .env, required: false}]
     healthcheck: *backend-healthcheck
   feedback_loop:
     build:
       context: ../..
       dockerfile: services/feedback_loop/Dockerfile
     ports: ["8016:8000"]
-    env_file: [.env]
+    env_file: [{path: .env, required: false}]
     healthcheck: *backend-healthcheck
   # --- Expansion: Banking/FI + Business/Merchant services ---
   banking_gateway:
@@ -163,7 +163,7 @@ services:
       context: ../..
       dockerfile: services/banking_gateway/Dockerfile
     ports: ["8017:8000"]
-    env_file: [.env]
+    env_file: [{path: .env, required: false}]
     healthcheck: *backend-healthcheck
     depends_on:
       kafka:
@@ -175,21 +175,21 @@ services:
       context: ../..
       dockerfile: services/merchant_ingress/Dockerfile
     ports: ["8018:8000"]
-    env_file: [.env]
+    env_file: [{path: .env, required: false}]
     healthcheck: *backend-healthcheck
   merchant_policy:
     build:
       context: ../..
       dockerfile: services/merchant_policy/Dockerfile
     ports: ["8019:8000"]
-    env_file: [.env]
+    env_file: [{path: .env, required: false}]
     healthcheck: *backend-healthcheck
   dispute_engine:
     build:
       context: ../..
       dockerfile: services/dispute_engine/Dockerfile
     ports: ["8020:8000"]
-    env_file: [.env]
+    env_file: [{path: .env, required: false}]
     healthcheck: *backend-healthcheck
     depends_on:
       postgres:
@@ -199,35 +199,35 @@ services:
       context: ../..
       dockerfile: services/compliance_engine/Dockerfile
     ports: ["8021:8000"]
-    env_file: [.env]
+    env_file: [{path: .env, required: false}]
     healthcheck: *backend-healthcheck
   fi_ops_portal:
     build:
       context: ../..
       dockerfile: services/fi_ops_portal/Dockerfile
     ports: ["8022:8000"]
-    env_file: [.env]
+    env_file: [{path: .env, required: false}]
     healthcheck: *backend-healthcheck
   business_portal:
     build:
       context: ../..
       dockerfile: services/business_portal/Dockerfile
     ports: ["8023:8000"]
-    env_file: [.env]
+    env_file: [{path: .env, required: false}]
     healthcheck: *backend-healthcheck
   corporate_spend:
     build:
       context: ../..
       dockerfile: services/corporate_spend/Dockerfile
     ports: ["8024:8000"]
-    env_file: [.env]
+    env_file: [{path: .env, required: false}]
     healthcheck: *backend-healthcheck
   model_monitor:
     build:
       context: ../..
       dockerfile: services/model_monitor/Dockerfile
     ports: ["8025:8000"]
-    env_file: [.env]
+    env_file: [{path: .env, required: false}]
     healthcheck: *backend-healthcheck
     environment:
       MODEL_DIR: /ml/models
@@ -242,7 +242,7 @@ services:
       context: ../..
       dockerfile: services/analyst_api/Dockerfile
     ports: ["8026:8000"]
-    env_file: [.env]
+    env_file: [{path: .env, required: false}]
     healthcheck: *backend-healthcheck
     environment:
       VERIPAY_SUPERVISED_URL: http://supervised_model:8000
@@ -261,6 +261,8 @@ services:
         condition: service_healthy
       anomaly_model:
         condition: service_healthy
+      risk_fusion:
+        condition: service_healthy
       decision_engine:
         condition: service_healthy
       investigation_agent:
@@ -274,7 +276,8 @@ services:
   # so the dashboard has queue/profile data right after `docker compose up`.
   # Re-seed any time with: docker compose run --rm seed_analyst
   seed_analyst:
-    image: veripay-analyst_api
+    image: ${COMPOSE_PROJECT_NAME}-analyst_api
+    pull_policy: never
     depends_on:
       analyst_api:
         condition: service_healthy

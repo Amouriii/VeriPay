@@ -43,7 +43,7 @@ jobs:
           cache: pip
       - uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "22"
           cache: npm
           cache-dependency-path: web/package-lock.json
       - name: Install Python tooling
@@ -52,7 +52,7 @@ jobs:
           pip install ruff mypy
           pip install -e libs/veripay_common
       - name: Install web deps
-        run: npm ci || npm install
+        run: npm ci
         working-directory: web
       - name: ruff check
         run: ruff check .
@@ -235,6 +235,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Prepare local Compose environment
         run: touch infra/compose/.env
+      - run: docker compose config --quiet
       - name: Validate dependency stack
         run: docker compose -f infra/compose/docker-compose.dev.yml config --quiet
       - name: Validate backend service stack
@@ -290,6 +291,20 @@ jobs:
       - name: Run end-to-end HTTP smoke test
         run: python3 scripts/compose-smoke.py
 
+  compose-payments:
+    name: Compose Kafka and model smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: cp .env.example .env
+      - run: docker compose up --build -d --wait --wait-timeout 180
+      - run: scripts/smoke_test.sh
+      - if: failure()
+        run: docker compose logs --tail=80
+      - if: always()
+        run: docker compose down -v
+
   # ---------------------------------------------------------------- test -----
   test-python:
     name: Test (pytest)
@@ -338,11 +353,11 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "22"
           cache: npm
           cache-dependency-path: web/package-lock.json
       - name: Install web deps
-        run: npm ci || npm install
+        run: npm ci
         working-directory: web
       - name: vitest
         run: npm test -- --run
@@ -359,7 +374,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "22"
           cache: npm
           cache-dependency-path: web/package-lock.json
       - name: Install web deps
@@ -370,7 +385,8 @@ jobs:
           python3 -c "
           import json
           from pathlib import Path
-          cfg = json.loads(Path('vercel.json').read_text())
+          cfg = json.loads(Path('web/vercel.json').read_text())
+          assert cfg == json.loads(Path('vercel.json').read_text())
           assert cfg.get('framework') == 'vite', 'Vercel framework must be vite'
           assert 'rootDirectory' not in cfg, 'rootDirectory belongs in Vercel project settings, not vercel.json'
           assert cfg.get('outputDirectory') == 'dist', 'Vercel outputDirectory must be dist'

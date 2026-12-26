@@ -21,6 +21,7 @@ function scorePayload(txId?: string, ccNum?: number) {
 export function useAlerts() {
   return useQuery({
     queryKey: ['alerts'],
+    refetchInterval: import.meta.env.VITE_ANALYST_API_BASE ? 3000 : false,
     queryFn: () => analystGet<AlertItem[]>('/alerts'),
   });
 }
