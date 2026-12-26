@@ -134,3 +134,25 @@ PASS model versions, 0 browser errors, 0 failed HTTP responses
 Demo alerts 5
 Browser errors []
 ```
+
+## Extended run
+
+Using just two merchants eventually linked unrelated customers. The graph score
+for an ordinary payment reached 0.55 and lifted the combined score to 29.
+The same kind of purchase at a separate outlet scored 24 and passed. The generator
+now distributes customers across 2,000 outlets per category. The revised smoke test
+uses an isolated control and checks both the PASS decision and absence from the queue.
+
+```text
+$ docker compose exec -T producer python smoke_test.py
+ready {'supervised': 'xgb-demo-1', 'anomaly': 'iforest-demo-1'}
+published payments.v1 smoke-7f253c5f6bfc464f
+published payments.v1 smoke-7f253c5f6bfc464f
+published payments.v1 control-712fe2416a7c4194
+PASS smoke-7f253c5f6bfc464f BLOCK 0.7755 0.5296 {'scored': 320, 'flagged': 310}
+
+$ docker compose logs --tail=10 consumer
+consumer-1  | scored smoke-7f253c5f6bfc464f BLOCK {'supervised': 'xgb-demo-1', 'anomaly': 'iforest-demo-1'}
+consumer-1  | scored smoke-7f253c5f6bfc464f BLOCK {'supervised': 'xgb-demo-1', 'anomaly': 'iforest-demo-1'}
+consumer-1  | scored control-712fe2416a7c4194 PASS {'supervised': 'xgb-demo-1', 'anomaly': 'iforest-demo-1'}
+```

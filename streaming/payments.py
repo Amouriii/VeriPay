@@ -21,12 +21,17 @@ HEARTBEAT = Path("/tmp/heartbeat")
 
 def payment(risky: bool, prefix: str = "pay") -> TransactionInput:
     uid = uuid4()
+    # Keep customers in small merchant neighborhoods. Two global merchants
+    # would connect the entire stream and inflate every network score.
+    customer = 100000 + uid.int % 50000
+    outlet = customer % 2000
+    merchant = f"Demo Electronics {outlet}" if risky else f"Demo Cafe {outlet}"
     return TransactionInput(
         transaction_id=f"{prefix}-{uid.hex[:16]}",
-        cc_num=100000 + uid.int % 5000,
+        cc_num=customer,
         timestamp=datetime.now(UTC),
         amount=9750.50 if risky else 12.95,
-        merchant="Demo Electronics" if risky else "Demo Cafe",
+        merchant=merchant,
         category="electronics" if risky else "dining",
         mcc_risk=0.99 if risky else 0.05,
         device_trust=0 if risky else 1,

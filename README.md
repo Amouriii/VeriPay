@@ -25,20 +25,21 @@ In a second terminal run
 ```
 
 The smoke test publishes one risky payment twice and then a control payment.
-It waits for the control decision and checks the original ID through the web
-proxy, including both model versions, one matching alert, and an explanation.
+It checks that the control passes without an alert, then verifies the risky
+ID through the web proxy, including both models, one alert and an explanation.
 Observed output from a running stack follows. IDs, scores and totals vary.
 
 ```text
 ready {'supervised': 'xgb-demo-1', 'anomaly': 'iforest-demo-1'}
-published payments.v1 smoke-1f41c73217994044
-published payments.v1 smoke-1f41c73217994044
-published payments.v1 control-d08c45d75fe74378
-PASS smoke-1f41c73217994044 BLOCK 0.7755 0.5296 {'scored': 130, 'flagged': 124}
+published payments.v1 smoke-7f253c5f6bfc464f
+published payments.v1 smoke-7f253c5f6bfc464f
+published payments.v1 control-712fe2416a7c4194
+PASS smoke-7f253c5f6bfc464f BLOCK 0.7755 0.5296 {'scored': 320, 'flagged': 310}
 ```
 
-`PASS` here is the test result. `BLOCK` is the payment decision. These are
-deliberately repetitive synthetic inputs. Alert counts do not measure model
+`PASS` here is the test result. `BLOCK` is the payment decision. The totals
+include earlier test runs that reused just two merchants. The producer now
+spreads payments across 2,000 outlets per merchant type. Alert counts do not measure model
 accuracy or the prevalence of fraud.
 
 ## How the demo works
