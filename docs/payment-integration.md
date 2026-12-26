@@ -156,3 +156,20 @@ consumer-1  | scored smoke-7f253c5f6bfc464f BLOCK {'supervised': 'xgb-demo-1', '
 consumer-1  | scored smoke-7f253c5f6bfc464f BLOCK {'supervised': 'xgb-demo-1', 'anomaly': 'iforest-demo-1'}
 consumer-1  | scored control-712fe2416a7c4194 PASS {'supervised': 'xgb-demo-1', 'anomaly': 'iforest-demo-1'}
 ```
+
+## Optional Visa input
+
+The local fixture used the Visa Transaction Controls notification shape. No
+Visa credentials were available, so HTTP tests used a mock connection. The
+fixture went through real Kafka and both trained models. Looking up its ID
+through the web proxy and counting SQLite rows gave the following results.
+
+```text
+$ docker compose exec -T producer python visa_sandbox.py --sample
+published payments.v1 visa-fixture-b3a9e5998de7-6e8cba2cdb677a96f6d2
+visa-fixture published 1 notification(s)
+{'transaction_id': 'visa-fixture-b3a9e5998de7-6e8cba2cdb677a96f6d2', 'decision': 'REVIEW_UNUSUAL', 'model_versions': {'supervised': 'xgb-demo-1', 'anomaly': 'iforest-demo-1'}, 'model_fallbacks': [], 'fraud_probability': 0.0197, 'anomaly_score': 0.503}
+[('visa-fixture-b3a9e5998de7-6e8cba2cdb677a96f6d2', 32.75, 1)]
+$ VERIPAY_ANALYST_API_URL=http://127.0.0.1:8026 .venv/bin/pytest -q --ignore=ml/tests
+333 passed, 1 warning in 4.62s
+```

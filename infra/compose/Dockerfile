@@ -22,4 +22,4 @@ COPY services/feedback_loop/veripay_feedback_loop veripay_feedback_loop/
 COPY services/graph_engine/veripay_graph_engine veripay_graph_engine/
 COPY services/model_monitor/veripay_model_monitor veripay_model_monitor/
 COPY services/analyst_api/veripay_analyst_api veripay_analyst_api/
-COPY streaming/payments.py scripts/smoke_test.py ./
+COPY streaming/payments.py streaming/visa_sandbox.py scripts/smoke_test.py ./

@@ -74,6 +74,12 @@ ignored root `.env` if needed. Kafka is internal to Compose.
 `docker compose down` stops the stack and retains volumes.
 `docker compose down -v` **deletes local Kafka and decision data**.
 
+## Optional Visa sandbox
+
+[Import a page of Visa Transaction Controls notifications](docs/visa-sandbox.md)
+or run `docker compose exec -T producer python visa_sandbox.py --sample` to
+test the format locally. The default stack requires no network credentials.
+
 ## Frontend and Vercel
 
 The [repository's Vercel console](https://veri-pay-onouh.vercel.app/analyst)
